@@ -1,0 +1,39 @@
+{
+  "name": "@dsh-local/db-browser",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Left-sidebar database browser for MySQL, PostgreSQL, Oracle, DM (达梦) and SQL Server: save any number of named connections and pick one from the list, list the databases or schemas the account may use, switch between them, and read tables, columns, keys, indexes and CREATE statements. Registers the db_connections, db_schema and db_query model tools.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "drivers",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dependencies": {
+    "dmdb": "^1.0.52452",
+    "mssql": "^12.8.4",
+    "oracledb": "^26.1.0",
+    "pg": "^8.23.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

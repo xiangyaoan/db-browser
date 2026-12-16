@@ -1,0 +1,3 @@
+- insert:
+    - id: db-browser
+      name: '@dsh-local/db-browser'

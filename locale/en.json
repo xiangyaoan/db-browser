@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Database browser",
+    "description": "Opens a database browser from the left sidebar supporting MySQL, PostgreSQL, Oracle, DM and SQL Server: save any number of named connections and pick one from the list, list and switch the databases or schemas the account may use, and read tables, columns, keys, indexes and CREATE statements. Each connection can be ticked to let the agent use it: db_connections lists them, db_schema and db_query read and run SQL, and with several shared the agent asks which one to use. Connection settings are kept in this browser and, when shared, in connections.json under the local DSH directory.",
+    "detail": "docs/DETAIL.md"
+  }
+}

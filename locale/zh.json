@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "数据库浏览器",
+    "description": "从左侧栏打开数据库浏览器，支持 MySQL、PostgreSQL、Oracle、达梦 DM 和 SQL Server：可保存多套命名连接，使用时从连接列表选一套进入；连接后自动列出可访问的库或模式并随时切换，查看表、字段、主键、索引和建表语句。每套连接可勾选「允许 AI 工具使用此连接」；agent 通过 db_connections 查看连接、再用 db_schema 与 db_query 读取并执行 SQL，存在多套时会先询问用户用哪一套。连接信息保存在本机浏览器，勾选后另存到本机 DSH 目录的 connections.json。",
+    "detail": "docs/DETAIL.md"
+  }
+}
