@@ -19,7 +19,7 @@
 
 ## 工程质量
 
-- [ ] 包名从 `@dsh-local/db-browser` 改为 `@xiangyaoan/dsh-db-browser`，同步 `cordis.patch.yml`（会改变插件身份，需重新安装并更新 profile 链接，建议在发布到 npm/插件市场前统一处理）
+- [x] 包名从 `@dsh-local/db-browser` 改为 `@xiangyaoan/dsh-db-browser`，同步 `cordis.patch.yml`，本地目录改名为 `dsh-db-browser`，profile 链接与 bundle 列表已更新
 - [ ] 驱动层单元测试（优先 MySQL wire protocol）
 - [x] GitHub Actions：`node --check` + `isReadOnlySql` 守卫测试（`.github/workflows/ci.yml`，需 token 带 `workflow` scope 才能推送）
 - [x] README 安装步骤改为 `git clone` 后 Add plugin
