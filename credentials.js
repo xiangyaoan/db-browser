@@ -73,34 +73,32 @@ export async function withPasswords(credentials, entries) {
 }
 
 /**
- * Strip passwords from catalog entries so they can be written to disk.
- * @returns {{ entries: Array<object>, passwords: Map<string, string> }}
- */
-export function splitPasswords(entries) {
-  const stripped = []
-  const passwords = new Map()
-  for (const entry of entries) {
-    const { password, ...rest } = entry
-    stripped.push(rest)
-    if (typeof password === 'string' && password !== '') passwords.set(entry.id, password)
-  }
-  return { entries: stripped, passwords }
-}
-
-/**
- * Persist every password in the map and remove records for connections that
- * no longer exist. Ids the service cannot address are skipped.
+ * Persist every password the page sent and remove records for connections
+ * that no longer exist. Ids the service cannot address are skipped.
+ *
+ * An entry whose `password` is empty means "the page did not send one", not
+ * "the user cleared it": after a reload the browser holds no password, and
+ * deleting the record on that signal is how saved passwords vanished on
+ * restart. A password is removed only when its connection leaves the
+ * catalog, or when the page sends `password: null` to clear it.
  */
 export async function syncPasswords(credentials, entries) {
   if (credentials === undefined) return
-  const { passwords } = splitPasswords(entries)
+  const passwords = new Map()
+  const cleared = new Set()
+  for (const entry of entries) {
+    if (entry.password === null) cleared.add(entry.id)
+    else if (typeof entry.password === 'string' && entry.password !== '') passwords.set(entry.id, entry.password)
+  }
   for (const [id, password] of passwords) await writePassword(credentials, id, password)
+  for (const id of cleared) await writePassword(credentials, id, '')
   try {
     const existing = await credentials.listRecords()
+    const live = new Set(entries.map((entry) => entry.id))
     for (const record of existing) {
       if (!String(record.key).startsWith(`${SCOPE}/`)) continue
       const id = String(record.key).slice(SCOPE.length + 1)
-      if (!passwords.has(id)) await credentials.deleteRecord(record.key).catch(() => {})
+      if (!live.has(id)) await credentials.deleteRecord(record.key).catch(() => {})
     }
   } catch {
     // Enumeration is optional; a store without it keeps orphan records.

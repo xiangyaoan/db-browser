@@ -36,3 +36,5 @@ jobs:
             if (bad) { console.error(bad + ' case(s) failed'); process.exit(1); }
             console.log('isReadOnlySql: ' + cases.length + ' cases pass');
           "
+      - name: Credential sync tests
+        run: node --test credentials.test.js

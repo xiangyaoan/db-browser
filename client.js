@@ -487,7 +487,14 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
       return { connections: [], lastId: '' }
     }
 
-    /** The shared catalog sent to the Host with each request. */
+    /**
+     * The shared catalog sent to the Host with each request.
+     *
+     * `password` is included only while the page holds one (after the user
+     * typed it, before a reload). An entry without it keeps the stored
+     * password; `password: null` clears it. Omitting it on reload is what
+     * stops the Host from mistaking "not in memory" for "removed".
+     */
     function sharedCatalog(connections) {
       const entries = []
       for (const profile of connections) {
@@ -504,10 +511,11 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
           host,
           port,
           user,
-          password: String(profile.password ?? ''),
           database: String(profile.lastDatabase ?? ''),
           writable: profile.share === true && profile.writable === true,
         }
+        const password = String(profile.password ?? '')
+        if (password !== '') entry.password = password
         let valid = true
         for (const field of source.extra) {
           const value = String(profile[field.name] ?? '').trim()
