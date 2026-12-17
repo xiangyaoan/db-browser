@@ -47,7 +47,11 @@ export const DRIVERS = {
   mssql: {
     label: 'SQL Server',
     defaultPort: 1433,
-    extra: [{ name: 'database', default: 'master', required: false, labelKey: 'formInitialDatabase' }],
+    extra: [
+      { name: 'database', default: 'master', required: false, labelKey: 'formInitialDatabase' },
+      // Not shown in the page form; a profile may set 'false' to opt out.
+      { name: 'encrypt', default: 'true', required: false, labelKey: '' },
+    ],
     open: () => import('./mssql.js'),
   },
 }

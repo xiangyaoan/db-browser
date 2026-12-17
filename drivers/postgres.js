@@ -35,7 +35,14 @@ export async function open(config) {
   const initial = typeof config.database === 'string' && config.database !== '' ? config.database : 'postgres'
 
   const withDatabase = async (database) => {
-    const client = new Client({ ...base, database })
+    const client = new Client({
+      ...base,
+      database,
+      // A locked or runaway statement must not hold an agent tool call open.
+      statement_timeout: 60_000,
+      query_timeout: 65_000,
+      connectionTimeoutMillis: 15_000,
+    })
     try {
       await client.connect()
     } catch (error) {

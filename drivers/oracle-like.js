@@ -48,6 +48,9 @@ export function createOracleFamily({ driver, label, connectionString, system }) 
           user: config.user,
           password: config.password,
           connectString: connectionString(config),
+          // Milliseconds a single round trip may take; a locked statement
+          // fails instead of holding an agent tool call open.
+          callTimeout: 60_000,
         })
       } catch (error) {
         throw explain(error, label)

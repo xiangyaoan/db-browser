@@ -77,6 +77,8 @@ window.__ModuleLoader__.load({
       formNote: 'Connection settings, including the password in plain text, are kept in this browser\'s local storage on this machine.',
       formShare: 'Let AI tools use this connection',
       formShareNote: 'Saving also keeps a copy of this connection for the agent\'s database tools, so they can read and change this data source. Clearing the box removes that copy the next time you connect.',
+      formWritable: 'Allow AI tools to write to this connection',
+      formWritableNote: 'Off by default: db_query only runs SELECT/SHOW/EXPLAIN/DESCRIBE. Turn on to let the agent run INSERT, UPDATE, DELETE and DDL, which take effect immediately.',
       formMissingHost: 'Enter a host.',
       formInvalidPort: 'Enter a port between 1 and 65535.',
       formMissingUser: 'Enter a user name.',
@@ -159,6 +161,8 @@ window.__ModuleLoader__.load({
       formNote: '连接信息（含明文密码）保存在本机浏览器的本地存储中。',
       formShare: '允许 AI 工具使用此连接',
       formShareNote: '勾选后，本机会另存一份该连接给 agent 的数据库工具，让它可以读取和修改这个数据源；取消勾选后，下次连接时会删除这份副本。',
+      formWritable: '允许 AI 工具写入此连接',
+      formWritableNote: '默认关闭：db_query 只能执行 SELECT/SHOW/EXPLAIN/DESCRIBE。开启后 agent 可以执行 INSERT、UPDATE、DELETE 和 DDL，会立即生效。',
       formMissingHost: '请填写主机。',
       formInvalidPort: '请填写 1 到 65535 之间的端口。',
       formMissingUser: '请填写用户名。',
@@ -396,7 +400,7 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
     /** A fresh form draft for one data source. */
     function newDraft(type) {
       const source = sourceOf(type)
-      return { id: null, ...defaultProfile(source), type: source.value, name: '', share: true, lastDatabase: '' }
+      return { id: null, ...defaultProfile(source), type: source.value, name: '', share: true, writable: false, lastDatabase: '' }
     }
 
     /** Read one stored connection into a complete profile. */
@@ -410,6 +414,7 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
         type: source.value,
         name: textField(value.name),
         share: value.share !== false,
+        writable: value.writable === true,
         lastDatabase: textField(value.lastDatabase),
         host: textField(value.host) || base.host,
         port: textField(value.port) || base.port,
@@ -501,6 +506,7 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
           user,
           password: String(profile.password ?? ''),
           database: String(profile.lastDatabase ?? ''),
+          writable: profile.share === true && profile.writable === true,
         }
         let valid = true
         for (const field of source.extra) {
@@ -665,6 +671,15 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
             }),
             h('span', null, t('formShare'))),
           h('p', { className: 'dbx-note' }, t('formShareNote')),
+          h('label', { className: 'dbx-check' },
+            h('input', {
+              type: 'checkbox',
+              checked: draft.writable === true,
+              disabled: busy || draft.share === false,
+              onChange: (event) => { onChange('writable', event.target.checked) },
+            }),
+            h('span', null, t('formWritable'))),
+          h('p', { className: 'dbx-note' }, t('formWritableNote')),
           h('p', { className: 'dbx-note' }, t('formNote')),
           testResult === null
             ? null
@@ -774,7 +789,13 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
 
       React.useEffect(() => {
         try {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
+          // Passwords stay in memory and in the Host's credential store; the
+          // browser's local storage keeps only the non-secret profile fields.
+          const persisted = {
+            ...saved,
+            connections: saved.connections.map((profile) => ({ ...profile, password: '' })),
+          }
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted))
         } catch {
           // A full or blocked local storage must not break the page.
         }
@@ -835,7 +856,16 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
         if (host === '') return { error: t('formMissingHost') }
         if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: t('formInvalidPort') }
         if (user === '') return { error: t('formMissingUser') }
-        const connection = { type: activeSource.value, host, port, user, password: String(profile.password ?? '') }
+        // `id` lets the Host find a stored password when the page has reloaded
+        // and no longer holds one; the Host ignores it when a password is given.
+        const connection = {
+          id: typeof profile.id === 'string' ? profile.id : '',
+          type: activeSource.value,
+          host,
+          port,
+          user,
+          password: String(profile.password ?? ''),
+        }
         for (const field of activeSource.extra) {
           const value = String(profile[field.name] ?? '').trim()
           if (field.required === true && value === '') return { error: t('formMissingService') }

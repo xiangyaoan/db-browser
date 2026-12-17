@@ -19,12 +19,17 @@ function splitTable(table) {
  */
 export async function open(config) {
   const initial = typeof config.database === 'string' && config.database !== '' ? config.database : 'master'
+  // Encrypt by default so credentials and rows do not cross the network in
+  // the clear; a self-signed or internal CA certificate is accepted because
+  // internal deployments rarely install a public one. Set `encrypt: 'false'`
+  // on the connection to opt out for a trusted network with an old server.
+  const encrypt = config.encrypt !== 'false'
   const base = {
     server: config.host,
     port: config.port,
     user: config.user,
     password: config.password,
-    options: { encrypt: false, trustServerCertificate: true, enableArithAbort: true },
+    options: { encrypt, trustServerCertificate: true, enableArithAbort: true },
     connectionTimeout: 15000,
     requestTimeout: 60000,
   }

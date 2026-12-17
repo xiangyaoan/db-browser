@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { DRIVERS, openAdapter } from './drivers/index.js'
+import { readPassword, syncPasswords, withPasswords } from './credentials.js'
 
 /** Path the page posts its one JSON operation to. */
 const ROUTE_PATH = '/dsh-plugin-db-browser/api'
@@ -44,8 +45,15 @@ const LEGACY_MYSQL_PATH = path.join(DSH_HOME, 'mysql-browser', 'connection.json'
 /** Signature of the last catalog written, so an unchanged set is not rewritten. */
 let catalogSignature = null
 
-/** The endpoint requires the page's authenticated Peer; the tools need the registry. */
-export const inject = ['webServer', 'tools']
+/**
+ * The endpoint requires the page's authenticated Peer; the tools need the
+ * registry. `credentials` is a hard dependency: without a store there is
+ * nowhere to keep passwords, and this plugin must not run in that mode.
+ */
+export const inject = ['webServer', 'tools', 'credentials']
+
+/** The credential store, set in `apply` from the injected service. */
+let credentialStore
 
 function requireText(value, field) {
   if (typeof value !== 'string' || value.trim().length === 0) throw new Error(`${field} is required`)
@@ -92,10 +100,37 @@ function normalizeCatalogEntry(input) {
     const nameText = typeof source.name === 'string' ? source.name.trim() : ''
     const name = nameText !== '' ? nameText.slice(0, 100) : `${DRIVERS[config.type].label} ${config.host}:${config.port}`
     const database = typeof source.database === 'string' ? source.database : ''
-    return { ...config, id, name, database }
+    // Writing is opt-in per connection: a catalog entry must say `writable: true`.
+    const writable = source.writable === true
+    return { ...config, id, name, database, writable }
   } catch {
     return null
   }
+}
+
+/**
+ * Whether one SQL statement only reads. Comments and whitespace are skipped so
+ * a write hidden behind a comment cannot pass as a read.
+ * @param {string} sql
+ */
+export function isReadOnlySql(sql) {
+  // Strip block comments, line comments and MySQL "#" comments so a write
+  // hidden behind them cannot pass as a read. The block-comment opener is
+  // built from pieces so this source line never opens a comment itself.
+  const blockOpen = '/' + '*'
+  const blockClose = '*' + '/'
+  const text = String(sql)
+    .split(blockOpen)
+    .map((part, index) => (index === 0 ? part : part.slice(part.indexOf(blockClose) + 2)))
+    .join(' ')
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/#[^\n]*/g, ' ')
+    .trim()
+    .toUpperCase()
+  if (text === '') return false
+  const writeWord = /\b(INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|CALL|EXEC(?:UTE)?)\b/
+  if (/^WITH\b/.test(text)) return !writeWord.test(text.slice(5, 200))
+  return /^(SELECT|SHOW|EXPLAIN|DESC(?:RIBE)?)\b/.test(text)
 }
 
 /**
@@ -114,11 +149,17 @@ function normalizeCatalog(input) {
 
 /**
  * Mirror the shared connections to disk, owner-readable only, replacing the file
- * atomically. An unchanged catalog is not rewritten.
+ * atomically. An unchanged catalog is not rewritten. Passwords never enter the
+ * file: they are written to the credential store as one record per connection.
  * @param {Array<object>} entries
  */
 function syncCatalog(entries) {
-  const json = JSON.stringify(entries)
+  // Without a credential store there is nowhere to put passwords, so the file
+  // keeps them; with one, they live only in the store.
+  const safe = credentialStore === undefined
+    ? entries
+    : entries.map(({ password: _password, ...rest }) => rest)
+  const json = JSON.stringify(safe)
   if (json === catalogSignature) return
   catalogSignature = json
   try {
@@ -133,39 +174,63 @@ function syncCatalog(entries) {
 }
 
 /**
- * Read the shared connections. Falls back to the single-connection files of the
- * earlier plugin versions while those still exist and no catalog was saved yet.
+ * Read the shared connections and merge their stored passwords. Falls back to
+ * the single-connection files of the earlier plugin versions while those still
+ * exist and no catalog was saved yet; a legacy file that still carries a
+ * password is migrated into the credential store on first read.
  */
-function readConnections() {
+async function readConnections() {
+  let fromFile = []
   try {
     const parsed = JSON.parse(fs.readFileSync(CONNECTIONS_PATH, 'utf8'))
     if (Array.isArray(parsed)) {
-      const entries = []
+      fromFile = []
       for (const item of parsed) {
         const entry = normalizeCatalogEntry(item)
-        if (entry !== null) entries.push(entry)
+        if (entry !== null) fromFile.push(entry)
       }
-      return entries
     }
   } catch {
-    // Missing or malformed; try the legacy files.
+    // Missing or malformed; try the legacy files below.
   }
-  for (const file of [LEGACY_SAVED_PATH, LEGACY_MYSQL_PATH]) {
-    try {
-      const value = JSON.parse(fs.readFileSync(file, 'utf8'))
-      const config = normalizeConnection(value)
-      const database = typeof value.database === 'string' ? value.database : ''
-      return [{
-        ...config,
-        id: 'legacy',
-        name: `${DRIVERS[config.type].label} ${config.host}:${config.port}`,
-        database,
-      }]
-    } catch {
-      // Try the next location.
+  if (fromFile.length === 0) {
+    for (const file of [LEGACY_SAVED_PATH, LEGACY_MYSQL_PATH]) {
+      try {
+        const value = JSON.parse(fs.readFileSync(file, 'utf8'))
+        const config = normalizeConnection(value)
+        const database = typeof value.database === 'string' ? value.database : ''
+        fromFile = [{
+          ...config,
+          id: 'legacy',
+          name: `${DRIVERS[config.type].label} ${config.host}:${config.port}`,
+          database,
+        }]
+        break
+      } catch {
+        // Try the next location.
+      }
     }
   }
-  return []
+  const hasPlaintext = fromFile.some((entry) => typeof entry.password === 'string' && entry.password !== '')
+  if (credentialStore === undefined) {
+    // No credential store in this composition: keep the file as it is so a
+    // later composition that provides one can still migrate it. Stripping
+    // here would destroy passwords with nowhere to put them.
+    return fromFile
+  }
+  const entries = await withPasswords(credentialStore, fromFile)
+  // Migrate plaintext passwords an earlier version left in the file, but only
+  // once every one of them is confirmed present in the store.
+  if (hasPlaintext) {
+    const allStored = entries.every((entry, index) =>
+      fromFile[index].password === '' || entry.password === fromFile[index].password)
+    if (allStored) {
+      catalogSignature = null
+      syncCatalog(entries)
+      await syncPasswords(credentialStore, entries)
+    }
+  }
+  return entries
 }
 
 /** One connection shown to the model, without its password. */
@@ -199,8 +264,8 @@ function describeAll(entries) {
  * lists the candidates so the model can ask the user instead of guessing.
  * @param {unknown} query - The `connection` argument of a tool call.
  */
-function resolveConnection(query) {
-  const entries = readConnections()
+async function resolveConnection(query) {
+  const entries = await readConnections()
   if (entries.length === 0) {
     throw new Error('还没有共享给 AI 的数据库连接：请在「数据库浏览器」页保存连接并勾选「允许 AI 工具使用此连接」。')
   }
@@ -259,6 +324,12 @@ async function runOperation(body) {
     throw new Error('unsupported action')
   }
   const config = normalizeConnection(body.connection)
+  // After a page reload the browser no longer holds the password; the
+  // credential store does. An explicit password in the request still wins.
+  if (config.password === '') {
+    const id = typeof body.connection?.id === 'string' ? body.connection.id : ''
+    config.password = await readStoredPassword(id)
+  }
   const adapter = await openAdapter(config)
   try {
     if (action === 'ping') return { ok: true, server: await adapter.ping() }
@@ -272,6 +343,11 @@ async function runOperation(body) {
   } finally {
     await adapter.close().catch(() => {})
   }
+}
+
+/** Read one stored password by connection id; '' when none or unaddressable. */
+async function readStoredPassword(id) {
+  return readPassword(credentialStore, id)
 }
 
 /** Write one JSON response. */
@@ -324,14 +400,14 @@ const CONNECTIONS_TOOL = {
   parameters: { type: 'object', additionalProperties: false, properties: {} },
   output: TEXT_OUTPUT,
   async execute() {
-    return { connections: readConnections().map(publicConnection) }
+    return { connections: (await readConnections()).map(publicConnection) }
   },
 }
 
 /** Run one statement on the chosen data source. */
 const QUERY_TOOL = {
   name: 'db_query',
-  description: 'Run one SQL statement on a data source the user shared in the Database browser page and return its result. A result set returns its columns in order plus up to maxRows rows as strings; a statement that changes data returns its affected row count. Every statement is allowed (INSERT, UPDATE, DELETE, DDL) and takes effect immediately. Supported sources: MySQL, PostgreSQL, Oracle, DM, SQL Server. When several connections exist and the user has not named one, list them with db_connections and ask which to use instead of guessing.',
+  description: 'Run one SQL statement on a data source the user shared in the Database browser page and return its result. A result set returns its columns in order plus up to maxRows rows as strings; a statement that changes data returns its affected row count. By default a connection is read-only and only SELECT/SHOW/EXPLAIN/DESCRIBE statements run; INSERT, UPDATE, DELETE and DDL are refused until the user marks the connection writable in the Database browser page, after which they take effect immediately. Supported sources: MySQL, PostgreSQL, Oracle, DM, SQL Server. When several connections exist and the user has not named one, list them with db_connections and ask which to use instead of guessing.',
   parameters: {
     type: 'object',
     additionalProperties: false,
@@ -354,8 +430,14 @@ const QUERY_TOOL = {
   },
   output: TEXT_OUTPUT,
   async execute(args) {
-    const connection = resolveConnection(args.connection)
+    const connection = await resolveConnection(args.connection)
     const sql = requireText(args.sql, 'sql')
+    if (connection.writable !== true && !isReadOnlySql(sql)) {
+      throw new Error(
+        `连接「${connection.name}」当前为只读：只允许 SELECT/SHOW/EXPLAIN/DESCRIBE 查询。`
+        + '如需执行写入或 DDL，请在「数据库浏览器」页把该连接设为允许写入后再试。',
+      )
+    }
     const named = typeof args.database === 'string' ? args.database.trim() : ''
     const database = named === '' ? String(connection.database ?? '') : named
     if (database.length > MAX_IDENTIFIER) throw new Error('database is invalid')
@@ -390,7 +472,7 @@ const SCHEMA_TOOL = {
   },
   output: TEXT_OUTPUT,
   async execute(args) {
-    const connection = resolveConnection(args.connection)
+    const connection = await resolveConnection(args.connection)
     const database = typeof args.database === 'string' ? args.database.trim() : ''
     const table = typeof args.table === 'string' ? args.table.trim() : ''
     if (table !== '' && database === '') throw new Error('table needs database')
@@ -412,6 +494,8 @@ const SCHEMA_TOOL = {
  * @param {import('@deepseek-ai/cordis').Context} ctx
  */
 export function apply(ctx) {
+  // `credentials` is declared in `inject`, so the service is present here.
+  credentialStore = ctx.credentials
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE_PATH,
@@ -433,7 +517,11 @@ export function apply(ctx) {
         const result = await runOperation(body)
         // Every page request carries the shared catalog, so the model tools see
         // exactly what the page currently shares, including deletions.
-        if (Array.isArray(body.catalog)) syncCatalog(normalizeCatalog(body.catalog))
+        if (Array.isArray(body.catalog)) {
+          const entries = normalizeCatalog(body.catalog)
+          syncCatalog(entries)
+          await syncPasswords(credentialStore, entries)
+        }
         send(response, 200, result)
       } catch (error) {
         // A refused connection, a server error, or a denied privilege is a
