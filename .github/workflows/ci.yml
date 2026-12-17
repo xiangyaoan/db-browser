@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: |
+          for f in index.js credentials.js client.js drivers/*.js; do node --check "$f"; done
+      - name: Guard tests
+        run: |
+          node --input-type=module -e "
+            const m = await import('./index.js');
+            const cases = [
+              ['SELECT 1', true], ['SHOW TABLES', true], ['EXPLAIN SELECT 1', true],
+              ['DESCRIBE t', true], ['WITH x AS (SELECT 1) SELECT * FROM x', true],
+              ['DELETE FROM t', false], ['INSERT INTO t VALUES(1)', false],
+              ['TRUNCATE TABLE t', false], ['', false],
+              ['/* c */ DROP TABLE t', false],
+              ['-- c\nUPDATE t SET a=1', false],
+              ['WITH x AS (SELECT 1) INSERT INTO y SELECT * FROM x', false],
+            ];
+            let bad = 0;
+            for (const [sql, expected] of cases) {
+              if (m.isReadOnlySql(sql) !== expected) { bad++; console.error('mismatch', JSON.stringify(sql)); }
+            }
+            if (bad) { console.error(bad + ' case(s) failed'); process.exit(1); }
+            console.log('isReadOnlySql: ' + cases.length + ' cases pass');
+          "

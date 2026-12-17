@@ -9,7 +9,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: '@dsh-local/db-browser',
+  id: '@xiangyaoan/dsh-db-browser',
   factory(require) {
     const React = require('react')
     const h = React.createElement
