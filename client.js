@@ -287,16 +287,25 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
 .dbx-ok { color: var(--dsw-alias-state-success-primary, #1a7f37); }
 .dbx-bad { color: var(--dsw-alias-state-error-primary, #c62828); }
 .dbx-form-actions { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
-.dbx-conn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; }
-.dbx-conn-item { display: flex; align-items: stretch; gap: 8px; }
+.dbx-conn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+/* One row is one card, the same shape as the SSH terminal's connection list:
+ name and details on the left, a tag and the actions on the right. */
+.dbx-conn-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 0;
+  border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 9px;
+}
 .dbx-conn-main {
   flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.4));
-  border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 @media (hover: hover) { .dbx-conn-main:hover { background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.12)); } }
-.dbx-conn-name { font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
-.dbx-conn-sub { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #57606a); overflow-wrap: anywhere; }
+.dbx-conn-name { font-size: 13px; line-height: 20px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbx-conn-sub { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #57606a); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbx-conn-tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px;
+  font-size: 11px; line-height: 16px; white-space: nowrap;
+  background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary);
+}
 .dbx-alert {
   display: flex; flex-direction: column; gap: 4px;
   padding: 10px 14px; border-radius: 8px;
@@ -1307,7 +1316,8 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
                 },
                 h('span', { className: 'dbx-conn-name' }, profile.name || `${entrySource.label} ${profile.host}:${profile.port}`),
                 h('span', { className: 'dbx-conn-sub' },
-                  `${entrySource.label} · ${profile.host}:${profile.port}${profile.lastDatabase === '' ? '' : ` / ${profile.lastDatabase}`}${profile.share === true ? ` · ${t('sharedTag')}` : ''}`)),
+                  `${entrySource.label} · ${profile.host}:${profile.port}${profile.lastDatabase === '' ? '' : ` / ${profile.lastDatabase}`}`)),
+                profile.share === true ? h('span', { className: 'dbx-conn-tag', title: t('sharedTag') }, 'AI') : null,
                 h('button', { type: 'button', className: 'dbx-btn', disabled: connecting, onClick: () => { startEdit(profile) } }, t('edit')),
                 h('button', { type: 'button', className: 'dbx-btn', disabled: connecting, onClick: () => { removeProfile(profile.id) } }, t('delete')))
             })),

@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-17
+
+### Changed
+- The saved-connection list uses one card per row, the same shape as the SSH
+  terminal: name and details on the left, an `AI` tag for a shared connection
+  and the actions on the right. "Shared" used to be a word inside the subtitle.
 ## [2.2.0] - 2026-12-17
 
 ### Added
