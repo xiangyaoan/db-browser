@@ -265,6 +265,7 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
   color: var(--dsw-alias-bg-base, #ffffff);
 }
 @media (hover: hover) { .dbx-btn-primary:hover:not(:disabled) { background: var(--dsw-alias-brand-primary, #2f6fed); filter: brightness(1.06); } }
+.dbx-btn-danger { color: var(--dsw-alias-state-error-primary); }
 .dbx-page :focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #2f6fed); outline-offset: 2px; }
 .dbx-form-wrap { flex: 1; min-height: 0; overflow: auto; padding: 32px; display: flex; justify-content: center; align-items: flex-start; }
 .dbx-form { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 460px; }
@@ -287,20 +288,24 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
 .dbx-ok { color: var(--dsw-alias-state-success-primary, #1a7f37); }
 .dbx-bad { color: var(--dsw-alias-state-error-primary, #c62828); }
 .dbx-form-actions { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
-.dbx-conn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
-/* One row is one card, the same shape as the SSH terminal's connection list:
- name and details on the left, a tag and the actions on the right. */
+/* Home layout, identical to the SSH terminal: a 46px head bar with the add
+ button at the top right, a full-width list, and one card per connection. */
+.dbx-home { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.dbx-home-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; height: 40px; padding: 0 16px; }
+.dbx-home-head h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; }
+.dbx-home-head .dbx-spacer { flex: 1 1 auto; }
+.dbx-home-sub { margin: 0; padding: 12px 16px 0; }
+.dbx-conn-list { list-style: none; margin: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; overflow: auto; flex: 1 1 auto; min-height: 0; }
 .dbx-conn-item {
-  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 0;
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px;
   border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 9px;
+  background: var(--dsw-alias-bg-layer-1); cursor: pointer;
 }
-.dbx-conn-main {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-@media (hover: hover) { .dbx-conn-main:hover { background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.12)); } }
-.dbx-conn-name { font-size: 13px; line-height: 20px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dbx-conn-sub { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #57606a); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .dbx-conn-item:hover { border-color: var(--dsw-alias-border-selected); } }
+.dbx-conn-main { flex: 1 1 auto; min-width: 0; }
+.dbx-conn-name { font-size: 13px; line-height: 20px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dbx-conn-sub { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dbx-conn-item .dbx-btn { height: 30px; padding: 0 12px; font-size: 12.5px; }
 .dbx-conn-tag {
   display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px;
   font-size: 11px; line-height: 16px; white-space: nowrap;
@@ -1300,34 +1305,31 @@ html[data-platform='darwin'] .dbx-head { padding-top: calc(28px + var(--dsh-fram
                     : null)
                 : null)))
 
-      const connectionsScreen = h('div', { className: 'dbx-form-wrap' },
-        h('div', { className: 'dbx-form' },
-          h('p', { className: 'dbx-muted' }, t('listSubtitle')),
+      const connectionsScreen = h('div', { className: 'dbx-home' },
+        // The panel already draws its own title and subtitle above this, so the
+        // head bar here only carries the add button at the top right.
+        h('div', { className: 'dbx-home-head' },
+          h('button', { type: 'button', className: 'dbx-btn dbx-btn-primary', disabled: connecting, onClick: startNew }, t('addConnection'))),
+        h('div', null,
+          h('p', { className: 'dbx-muted dbx-home-sub' }, t('listSubtitle')),
           listError === null ? null : h(Alert, { title: t('errorTitle'), message: listError }),
           saved.connections.length === 0
             ? h('p', { className: 'dbx-muted' }, t('noConnections'))
             : h('ul', { className: 'dbx-conn-list' }, saved.connections.map((profile) => {
               const entrySource = sourceOf(profile.type)
-              return h('li', { key: profile.id, className: 'dbx-conn-item' },
-                h('button', {
-                  type: 'button',
-                  className: 'dbx-conn-main',
-                  onClick: () => { void connectProfile(profile, setListError) },
-                },
-                h('span', { className: 'dbx-conn-name' }, profile.name || `${entrySource.label} ${profile.host}:${profile.port}`),
-                h('span', { className: 'dbx-conn-sub' },
-                  `${entrySource.label} · ${profile.host}:${profile.port}${profile.lastDatabase === '' ? '' : ` / ${profile.lastDatabase}`}`)),
-                profile.share === true ? h('span', { className: 'dbx-conn-tag', title: t('sharedTag') }, 'AI') : null,
-                h('button', { type: 'button', className: 'dbx-btn', disabled: connecting, onClick: () => { startEdit(profile) } }, t('edit')),
-                h('button', { type: 'button', className: 'dbx-btn', disabled: connecting, onClick: () => { removeProfile(profile.id) } }, t('delete')))
-            })),
-          h('div', { className: 'dbx-form-actions' },
-            h('button', {
-              type: 'button',
-              className: 'dbx-btn dbx-btn-primary',
-              disabled: connecting,
-              onClick: startNew,
-            }, t('addConnection')))))
+              return h('li', {
+                key: profile.id,
+                className: 'dbx-conn-item',
+                onClick: () => { if (!connecting) void connectProfile(profile, setListError) },
+              },
+                h('div', { className: 'dbx-conn-main' },
+                  h('div', { className: 'dbx-conn-name' }, profile.name || `${entrySource.label} ${profile.host}:${profile.port}`),
+                  h('div', { className: 'dbx-conn-sub' },
+                    `${entrySource.label} · ${profile.host}:${profile.port}${profile.lastDatabase === '' ? '' : ` / ${profile.lastDatabase}`}`)),
+                profile.share !== false ? h('span', { className: 'dbx-conn-tag', title: t('sharedTag') }, 'AI') : null,
+                h('button', { type: 'button', className: 'dbx-btn', disabled: connecting, onClick: (e) => { e.stopPropagation(); startEdit(profile) } }, t('edit')),
+                h('button', { type: 'button', className: 'dbx-btn dbx-btn-danger', disabled: connecting, onClick: (e) => { e.stopPropagation(); removeProfile(profile.id) } }, t('delete')))
+            }))))
 
       return h('section', { className: 'dbx-page', 'aria-label': t('title') },
         h('style', null, STYLES),
